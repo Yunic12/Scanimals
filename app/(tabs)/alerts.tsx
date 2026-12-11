@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ScrollView, View, Text, StyleSheet, Alert, Pressable, Modal } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp, Pet } from '../../context/AppContext';
 import { Chip, Btn } from '../../components/UI';
-import { C } from '../../constants/theme';
+import { C, R, shadow } from '../../constants/theme';
 
 interface LostReport {
   id: string;
@@ -38,12 +39,23 @@ const COMMUNITY_LOST_PETS: LostReport[] = [
 
 export default function AlertsScreen() {
   const ins = useSafeAreaInsets();
-  const { lost, setLost, pets } = useApp();
+  const { setPetLost, pets } = useApp();
+  const lostPets = pets.filter((p) => p.lost);
+  const lost = lostPets.length > 0;
   
   const [showSelectModal, setShowSelectModal] = useState(false);
   const [selectedPetForAlert, setSelectedPetForAlert] = useState<Pet | null>(null);
 
-  const handleNotifyOwner = (petName: string, ownerName: string) => {
+  // Sightings you've reported are remembered between launches.
+  const [sightings, setSightings] = useState<Record<string, number[]>>({});
+  useEffect(() => {
+    AsyncStorage.getItem('scanimals_sightings').then((x) => { if (x) setSightings(JSON.parse(x)); }).catch(() => {});
+  }, []);
+
+  const handleNotifyOwner = (id: string, petName: string, ownerName: string) => {
+    const next = { ...sightings, [id]: [...(sightings[id] || []), Date.now()] };
+    setSightings(next);
+    AsyncStorage.setItem('scanimals_sightings', JSON.stringify(next)).catch(() => {});
     Alert.alert(
       'Sighting Transmitted! 📍',
       `Your current GPS ping and contact link have been sent directly to ${ownerName} for ${petName}.`
@@ -53,7 +65,7 @@ export default function AlertsScreen() {
   const confirmBroadcast = (pet: Pet) => {
     setSelectedPetForAlert(pet);
     setShowSelectModal(false);
-    setLost(true);
+    setPetLost(pet.id, true);
   };
 
   return (
@@ -66,23 +78,24 @@ export default function AlertsScreen() {
         <Chip t={lost ? '🚨 My Beacon Active' : '🟢 Radar Clear'} red={lost} />
       </View>
 
-      {/* User's Lost Status Manager & Pet Selector Trigger */}
-      {lost ? (
-        <View style={s.activeCard}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Text style={{ fontSize: 36 }}>{selectedPetForAlert?.emo || pets[0]?.emo || '🐾'}</Text>
+      {lostPets.map((p) => (
+        <View key={p.id} style={s.activeCard}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={s.iconBox}><Text style={{ fontSize: 30 }}>{p.emo}</Text></View>
             <View style={{ flex: 1 }}>
-              <Text style={s.activeHeader}>⚠️ {selectedPetForAlert?.name.toUpperCase() || 'YOUR PET'} IS MARKED LOST</Text>
-              <Text style={s.subText}>SafeNet tag is broadcasting emergency scan beacons to nearby users.</Text>
+              <Text style={s.activeHeader}>{p.name.toUpperCase()} IS MARKED LOST</Text>
+              <Text style={s.subText}>Their tag is broadcasting scan alerts to nearby users.</Text>
             </View>
           </View>
-          <Btn kind="tint" t="Mark My Pet Safe & Cancel Beacon" onPress={() => setLost(false)} />
+          <Btn kind="tint" t={`Mark ${p.name} safe`} onPress={() => setPetLost(p.id, false)} />
         </View>
-      ) : (
+      ))}
+
+      {pets.some((p) => !p.lost) && (
         <View style={s.card}>
-          <Text style={s.h2}>Lost My Pet?</Text>
-          <Text style={s.subText}>Select which registered pet you want to broadcast an emergency alert for.</Text>
-          <Btn kind="red" t="🚨 Broadcast Emergency Lost Alert" onPress={() => setShowSelectModal(true)} />
+          <Text style={s.h2}>Lost a pet?</Text>
+          <Text style={s.subText}>Pick which registered pet to broadcast an emergency alert for.</Text>
+          <Btn kind="red" t="🚨 Broadcast lost alert" onPress={() => setShowSelectModal(true)} />
         </View>
       )}
 
@@ -109,11 +122,14 @@ export default function AlertsScreen() {
           <Text style={s.infoTxt}>📍 Last Seen: <Text style={s.bold}>{item.location}</Text></Text>
           <Text style={s.infoTxt}>🕒 Time: <Text style={s.bold}>{item.time}</Text></Text>
           <Text style={s.infoTxt}>🏷️ Microchip: <Text style={s.bold}>{item.microchip}</Text></Text>
+          {(sightings[item.id]?.length || 0) > 0 && (
+            <Text style={[s.infoTxt, { color: C.pri }]}>👁 You've reported {sightings[item.id].length} sighting{sightings[item.id].length > 1 ? 's' : ''} · last {new Date(sightings[item.id][sightings[item.id].length - 1]).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+          )}
 
           <Btn
             kind="tint"
             t={`📍 I See ${item.petName}! Notify Owner`}
-            onPress={() => handleNotifyOwner(item.petName, item.ownerName)}
+            onPress={() => handleNotifyOwner(item.id, item.petName, item.ownerName)}
           />
         </View>
       ))}
@@ -131,7 +147,7 @@ export default function AlertsScreen() {
             <Text style={s.subText}>Choose which of your registered pets you want to declare missing on the community radar:</Text>
 
             <View style={{ gap: 8, marginVertical: 4 }}>
-              {pets.map((p) => (
+              {pets.filter((p) => !p.lost).map((p) => (
                 <Pressable key={p.id} style={s.petSelectItem} onPress={() => confirmBroadcast(p)}>
                   <Text style={{ fontSize: 28 }}>{p.emo}</Text>
                   <View style={{ flex: 1 }}>
@@ -154,14 +170,14 @@ export default function AlertsScreen() {
 const s = StyleSheet.create({
   body: { padding: 16, gap: 14, backgroundColor: C.bg, flexGrow: 1 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  h1: { fontSize: 26, fontWeight: '800', color: C.ink },
+  h1: { fontSize: 28, fontWeight: '900', color: C.ink, letterSpacing: -0.3 },
   h2: { fontSize: 18, fontWeight: '700', color: C.ink },
   sub: { fontSize: 14, color: C.ink2 },
-  card: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 20, padding: 16, gap: 8 },
-  activeCard: { backgroundColor: C.redBg, borderWidth: 2, borderColor: C.red, borderRadius: 20, padding: 16, gap: 12 },
+  card: { backgroundColor: C.card, borderRadius: R.card, padding: 18, gap: 10, ...shadow },
+  activeCard: { backgroundColor: C.redBg, borderWidth: 2, borderColor: C.red, borderRadius: R.card, padding: 18, gap: 12 },
   activeHeader: { color: C.redInk, fontWeight: '800', fontSize: 12 },
   subText: { fontSize: 13, color: C.ink2, lineHeight: 18 },
-  beaconCard: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 20, padding: 16, gap: 10 },
+  beaconCard: { backgroundColor: C.card, borderLeftWidth: 6, borderLeftColor: C.red, borderRadius: R.card, padding: 18, gap: 10, ...shadow },
   iconBox: { width: 48, height: 48, borderRadius: 14, backgroundColor: C.field, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: C.line },
   beaconName: { fontSize: 18, fontWeight: '800', color: C.ink },
   beaconSub: { fontSize: 12, color: C.ink2 },

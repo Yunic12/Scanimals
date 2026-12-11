@@ -11,13 +11,15 @@ export default function OnboardingModal({ visible, onClose }: { visible: boolean
   const [age, setAge] = useState(owner?.age || '');
   const [birthday, setBirthday] = useState(owner?.birthday || '');
   const [sex, setSex] = useState(owner?.sex || 'Female');
+  const [phone, setPhone] = useState(owner?.phone || '');
+  const [sharePhone, setSharePhone] = useState(owner?.sharePhone ?? true);
 
   const firstName = name.trim().split(' ')[0] || 'User';
 
   const handleSave = async () => {
     if (!name.trim()) return;
     // Quietly update profile without triggering the splash screen
-    await updateOwnerProfile({ name, age, birthday, sex });
+    await updateOwnerProfile({ name, age, birthday, sex, phone: phone.trim(), sharePhone });
     onClose();
   };
 
@@ -51,6 +53,10 @@ export default function OnboardingModal({ visible, onClose }: { visible: boolean
           <Field label="Full Name" placeholder="e.g. Sarah Jenkins" value={name} onChangeText={setName} />
           <Field label="Age" placeholder="e.g. 26" value={age} onChangeText={setAge} keyboardType="numeric" />
           <Field label="Birthday" placeholder="YYYY-MM-DD" value={birthday} onChangeText={setBirthday} />
+          <Field label="Mobile number" placeholder="e.g. +63 917 000 0000" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+          <Pressable style={[s.sexChip, sharePhone && s.sexChipActive, { alignSelf: 'flex-start' }]} onPress={() => setSharePhone(!sharePhone)}>
+            <Text style={[s.sexTxt, sharePhone && s.sexTxtActive]}>{sharePhone ? '✓ Finders can call or text me' : '○ Keep my number private'}</Text>
+          </Pressable>
           
           <Text style={s.fieldLabel}>Sex</Text>
           <View style={s.sexRow}>
@@ -86,7 +92,7 @@ const s = StyleSheet.create({
   sexChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: C.line },
   sexChipActive: { backgroundColor: C.pri, borderColor: C.pri },
   sexTxt: { fontSize: 12, color: C.ink2, fontWeight: '600' },
-  sexTxtActive: { color: C.ink, fontWeight: '800' },
+  sexTxtActive: { color: '#fff', fontWeight: '800' },
   splashContainer: { flex: 1, backgroundColor: C.bg, justifyContent: 'center', alignItems: 'center', padding: 24 },
   logoIcon: { fontSize: 64, marginBottom: 16 },
   welcomeText: { fontSize: 24, color: C.ink2, fontWeight: '600' },

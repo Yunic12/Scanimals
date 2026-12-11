@@ -1,39 +1,31 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import Svg, { Rect } from 'react-native-svg';
-import { C } from '../constants/theme';
+import QRCode from 'react-native-qrcode-svg';
+import { tagUrl } from '../utils/tagUrl';
+import { C, R, shadow } from '../constants/theme';
+import PetAvatar from './PetAvatar';
 
-export default function Pass({ p }: { p: { name: string; emo: string; breed: string; owner: string; chip: string; vax: boolean } }) {
+type PassPet = { name: string; emo: string; breed: string; owner: string; chip: string; vax: boolean; lost?: boolean; photo?: string };
+
+export default function Pass({ p }: { p: PassPet }) {
+  // Scanning opens the finder screen for this exact pet.
+  const url = tagUrl(p.chip);
   return (
-    <View style={s.passCard}>
-      <View style={s.rowBetween}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Text style={{ fontSize: 40 }}>{p.emo}</Text>
-          <View>
-            <Text style={s.petName}>{p.name}</Text>
-            <Text style={s.breed}>{p.breed}</Text>
-          </View>
+    <View style={[s.card, shadow, p.lost && { borderColor: C.red }]}>
+      <View style={[s.hd, p.lost && { backgroundColor: C.red }]}>
+        <PetAvatar emo={p.emo} photo={p.photo} size={64} />
+        <View style={{ flex: 1 }}>
+          <Text style={s.name} numberOfLines={1}>{p.name}</Text>
+          <Text style={s.sub} numberOfLines={1}>{p.breed} · {p.owner}</Text>
         </View>
-        {/* QR Code Matrix Placeholder */}
-        <View style={s.qrBox}>
-          <Svg height={48} width={48} viewBox="0 0 24 24">
-            <Rect x="2" y="2" width="8" height="8" rx="1" fill={C.ink} />
-            <Rect x="14" y="2" width="8" height="8" rx="1" fill={C.ink} />
-            <Rect x="2" y="14" width="8" height="8" rx="1" fill={C.ink} />
-            <Rect x="14" y="14" width="3" height="3" fill={C.ink} />
-            <Rect x="19" y="19" width="3" height="3" fill={C.ink} />
-          </Svg>
-        </View>
+        <View style={s.badge}><Text style={s.badgeTxt}>{p.lost ? '● LOST' : '✔ VERIFIED'}</Text></View>
       </View>
-      <View style={s.divider} />
-      <View style={s.rowBetween}>
-        <View>
-          <Text style={s.metaLabel}>MICROCHIP</Text>
-          <Text style={s.metaVal}>{p.chip}</Text>
-        </View>
-        <View style={{ alignItems: 'flex-end' }}>
-          <Text style={s.metaLabel}>VACCINATION</Text>
-          <Text style={[s.metaVal, { color: C.pri }]}>{p.vax ? '✓ Up to Date' : 'Pending'}</Text>
+      <View style={s.bd}>
+        <View style={s.qrBox}><QRCode value={url} size={104} color={C.ink} backgroundColor="#fff" /></View>
+        <View style={{ flex: 1, gap: 12 }}>
+          <View><Text style={s.label}>MICROCHIP</Text><Text style={s.val}>{p.chip}</Text></View>
+          <View><Text style={s.label}>VACCINATION</Text><Text style={[s.val, { color: p.vax ? C.pri : C.redInk }]}>{p.vax ? '✓ Up to date' : 'Pending'}</Text></View>
+          <Text style={s.hint}>Scan to reach the owner</Text>
         </View>
       </View>
     </View>
@@ -41,12 +33,16 @@ export default function Pass({ p }: { p: { name: string; emo: string; breed: str
 }
 
 const s = StyleSheet.create({
-  passCard: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 24, padding: 18, gap: 14 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  petName: { fontSize: 22, fontWeight: '900', color: C.ink },
-  breed: { fontSize: 13, color: C.ink2 },
-  qrBox: { width: 56, height: 56, backgroundColor: C.field, borderRadius: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: C.line },
-  divider: { height: 1, backgroundColor: C.line },
-  metaLabel: { fontSize: 10, fontWeight: '700', color: C.ink2, letterSpacing: 0.5 },
-  metaVal: { fontSize: 13, fontWeight: '700', color: C.ink, marginTop: 2 },
+  card: { backgroundColor: C.card, borderRadius: R.card, borderWidth: 2, borderColor: 'transparent', overflow: 'hidden' },
+  hd: { backgroundColor: C.pri, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: { width: 62, height: 62, borderRadius: 31, backgroundColor: '#fff', borderWidth: 3, borderColor: '#34d399', alignItems: 'center', justifyContent: 'center' },
+  name: { fontSize: 22, fontWeight: '900', color: '#fff' },
+  sub: { fontSize: 12, color: '#ffffffcc', marginTop: 2 },
+  badge: { backgroundColor: '#ffffff26', paddingHorizontal: 10, paddingVertical: 5, borderRadius: R.pill },
+  badgeTxt: { color: '#fff', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  bd: { padding: 16, flexDirection: 'row', gap: 16, alignItems: 'center' },
+  qrBox: { padding: 8, backgroundColor: '#fff', borderRadius: 16, borderWidth: 2, borderColor: C.accent },
+  label: { fontSize: 10, fontWeight: '800', color: C.ink2, letterSpacing: 0.8 },
+  val: { fontSize: 14, fontWeight: '800', color: C.ink, marginTop: 2 },
+  hint: { fontSize: 11, color: C.ink2 },
 });

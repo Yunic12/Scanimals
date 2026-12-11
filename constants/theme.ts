@@ -1,14 +1,27 @@
 export const C = {
-  bg: '#f0fdf4',         // Light mint background
-  card: '#ffffff',       // Pure white cards
-  ink: '#064e3b',        // Deep forest green primary text
-  ink2: '#047857',       // Secondary dark green text
-  pri: '#10b981',        // Vibrant emerald primary
-  priDark: '#059669',    // Darker emerald
-  mint: '#d1fae5',       // Mint chip fill
-  line: '#a7f3d0',       // Subtle border line
-  field: '#f9fafb',      // Input field background
-  red: '#ef4444',        // Emergency red
-  redBg: '#fee2e2',      // Emergency light red background
-  redInk: '#991b1b',     // Emergency dark red text
+  bg: '#e7fff3',        // mint canvas
+  card: '#ffffff',
+  ink: '#002117',       // deep green-black text
+  ink2: '#3d4a42',      // secondary text
+  pri: '#006948',       // brand emerald
+  priDark: '#005236',
+  accent: '#10b981',    // bright emerald highlights
+  mint: '#d1fae5',
+  line: '#c6ecd9',
+  field: '#f0fdf7',
+  red: '#ef4444',
+  redBg: '#fee2e2',
+  redInk: '#991b1b',
 };
+
+export const R = { card: 24, field: 14, pill: 999 };
+
+export const shadow = {
+  shadowColor: '#064e3b',
+  shadowOpacity: 0.12,
+  shadowRadius: 14,
+  shadowOffset: { width: 0, height: 6 },
+  elevation: 4,
+};
+
+export const AMBER = { ink: '#92400e', bg: '#fef3c7', line: '#f59e0b' };

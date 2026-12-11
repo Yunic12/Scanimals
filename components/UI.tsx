@@ -1,24 +1,41 @@
-import React from 'react';
-import { Pressable, Text, TextInput, StyleSheet, View } from 'react-native';
-import { C } from '../constants/theme';
+import React, { useState } from 'react';
+import { Pressable, Text, TextInput, StyleSheet, View, TextInputProps } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { C, R, shadow } from '../constants/theme';
 
 export function Btn({ t, onPress, kind = 'tint' }: { t: string; onPress: () => void; kind?: 'tint' | 'out' | 'red' }) {
-  const bg = kind === 'tint' ? C.pri : kind === 'red' ? C.red : 'transparent';
-  const border = kind === 'out' ? C.line : 'transparent';
+  const bg = kind === 'tint' ? C.pri : kind === 'red' ? C.red : C.card;
   const color = kind === 'out' ? C.ink : '#fff';
-
   return (
-    <Pressable style={[s.btn, { backgroundColor: bg, borderColor: border }]} onPress={onPress}>
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        onPress();
+      }}
+      style={({ pressed }) => [
+        s.btn,
+        { backgroundColor: bg, borderColor: kind === 'out' ? C.line : 'transparent', opacity: pressed ? 0.88 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] },
+        kind !== 'out' && shadow,
+      ]}
+    >
       <Text style={[s.btnTxt, { color }]}>{t}</Text>
     </Pressable>
   );
 }
 
-export function Field({ label, ...props }: { label: string; [key: string]: any }) {
+export function Field({ label, ...props }: { label: string } & TextInputProps) {
+  const [focus, setFocus] = useState(false);
   return (
-    <View style={{ gap: 4 }}>
+    <View style={{ gap: 6 }}>
       <Text style={s.label}>{label}</Text>
-      <TextInput style={s.input} placeholderTextColor="#9ca3af" {...props} />
+      <TextInput
+        placeholderTextColor="#7b8a82"
+        {...props}
+        onFocus={(e) => { setFocus(true); props.onFocus?.(e); }}
+        onBlur={(e) => { setFocus(false); props.onBlur?.(e); }}
+        style={[s.input, focus && { borderColor: C.pri, backgroundColor: '#fff', borderWidth: 2 }]}
+      />
     </View>
   );
 }
@@ -32,10 +49,10 @@ export function Chip({ t, red }: { t: string; red?: boolean }) {
 }
 
 const s = StyleSheet.create({
-  btn: { height: 50, borderRadius: 14, justifyContent: 'center', alignItems: 'center', borderWidth: 1 },
-  btnTxt: { fontSize: 14, fontWeight: '800' },
-  label: { fontSize: 12, fontWeight: '700', color: C.ink },
-  input: { height: 48, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.field, paddingHorizontal: 14, fontSize: 14, color: C.ink },
-  chip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, backgroundColor: C.mint, borderWidth: 1, borderColor: C.line, alignSelf: 'flex-start' },
-  chipTxt: { fontSize: 11, fontWeight: '700', color: C.ink },
+  btn: { minHeight: 52, borderRadius: R.pill, justifyContent: 'center', alignItems: 'center', borderWidth: 1.5, paddingHorizontal: 20 },
+  btnTxt: { fontSize: 15, fontWeight: '800', letterSpacing: 0.2 },
+  label: { fontSize: 12, fontWeight: '700', color: C.ink, letterSpacing: 0.3 },
+  input: { height: 50, borderRadius: R.field, borderWidth: 1, borderColor: C.line, backgroundColor: C.field, paddingHorizontal: 16, fontSize: 15, color: C.ink },
+  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: R.pill, backgroundColor: C.mint, borderWidth: 1, borderColor: C.line, alignSelf: 'flex-start' },
+  chipTxt: { fontSize: 12, fontWeight: '800', color: C.pri },
 });

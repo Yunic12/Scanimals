@@ -3,7 +3,7 @@ import { ScrollView, View, Text, StyleSheet, Alert, Pressable, ActivityIndicator
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Btn, Field, Chip } from '../../components/UI';
-import { C } from '../../constants/theme';
+import { C, R, shadow } from '../../constants/theme';
 import { useApp } from '../../context/AppContext';
 
 export default function SetupScreen() {
@@ -33,6 +33,9 @@ export default function SetupScreen() {
   // Microchip Toggle State
   const [hasMicrochip, setHasMicrochip] = useState<'yes' | 'no'>('yes');
   const [chip, setChip] = useState('');
+  const [phone, setPhone] = useState('');
+  const [sharePhone, setSharePhone] = useState(true);
+  const [species, setSpecies] = useState<'Dog' | 'Cat' | 'Other'>('Dog');
   const [isLoading, setIsLoading] = useState(false); // 👈 Loading state
 
   // Dropdown lists generators
@@ -73,6 +76,11 @@ export default function SetupScreen() {
       return;
     }
 
+    if (phone.trim() && phone.replace(/\D/g, '').length < 7) {
+      Alert.alert('Check your phone number', 'Enter a valid number, or leave it blank.');
+      return;
+    }
+
     // Age & Birthday Matching Validation Logic
     const birthDate = new Date(`${selectedYear}-${selectedMonth}-${selectedDay}`);
     const today = new Date();
@@ -95,17 +103,19 @@ export default function SetupScreen() {
     setIsLoading(true); // 👈 Show loading screen
     setTimeout(async () => {
       const formattedBirthday = `${selectedYear}-${selectedMonth}-${selectedDay}`;
-      const finalChipValue = hasMicrochip === 'yes' && chip.trim() ? chip.trim() : 'No Microchip Assigned Yet';
+      // Pets without a microchip get a unique Scanimals tag ID, so every QR code stays unique.
+      const finalChipValue = hasMicrochip === 'yes' && chip.trim() ? chip.trim() : 'SCN-' + Date.now().toString().slice(-8) + Math.floor(Math.random() * 90 + 10);
+      const EMO = { Dog: '🐕', Cat: '🐈', Other: '🐾' } as const;
 
       const success = await signup(
         email,
         password,
-        { name, age: inputAgeNum.toString(), birthday: formattedBirthday, sex },
+        { name, age: inputAgeNum.toString(), birthday: formattedBirthday, sex, phone: phone.trim(), sharePhone },
         {
           name: petName,
-          emo: '🐱',
-          species: 'Cat',
-          breed: breed || 'Domestic Shorthair',
+          emo: EMO[species],
+          species,
+          breed: breed || (species === 'Dog' ? 'Mixed Breed' : species === 'Cat' ? 'Domestic Shorthair' : 'Unknown'),
           allergy: 'None',
           chip: finalChipValue,
           vax: true,
@@ -148,6 +158,10 @@ export default function SetupScreen() {
 
         <Text style={s.sectionTitle}>2. Owner Details & Verified Age</Text>
         <Field label="Full Name" placeholder="e.g. Alex Rivera" value={name} onChangeText={setName} />
+        <Field label="Mobile number (optional)" placeholder="e.g. +63 917 000 0000" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+        <Pressable style={[s.sexChip, sharePhone && s.sexChipActive, { alignSelf: 'flex-start' }]} onPress={() => setSharePhone(!sharePhone)}>
+          <Text style={[s.sexTxt, sharePhone && s.sexTxtActive]}>{sharePhone ? '✓ Finders can call or text me' : '○ Keep my number private'}</Text>
+        </Pressable>
         <Field label="Declared Age (Must match birthday)" placeholder="e.g. 20" value={age} onChangeText={setAge} keyboardType="numeric" />
 
         {/* Birthday Dropdown Selectors */}
@@ -211,7 +225,15 @@ export default function SetupScreen() {
 
         <Text style={s.sectionTitle}>3. Initial Pet Registration</Text>
         <Field label="Pet Name" placeholder="e.g. Simba" value={petName} onChangeText={setPetName} />
-        <Field label="Breed" placeholder="e.g. Tabby Cat" value={breed} onChangeText={setBreed} />
+        <Text style={s.fieldLabel}>Species</Text>
+        <View style={s.sexRow}>
+          {(['Dog', 'Cat', 'Other'] as const).map((sp) => (
+            <Pressable key={sp} style={[s.sexChip, species === sp && s.sexChipActive]} onPress={() => setSpecies(sp)}>
+              <Text style={[s.sexTxt, species === sp && s.sexTxtActive]}>{sp === 'Dog' ? '🐕 Dog' : sp === 'Cat' ? '🐈 Cat' : '🐾 Other'}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Field label="Breed" placeholder="e.g. Golden Retriever" value={breed} onChangeText={setBreed} />
 
         {/* Microchip / ID Status Selection Toggle */}
         <Text style={s.fieldLabel}>Microchip / ID Status</Text>
@@ -244,21 +266,21 @@ export default function SetupScreen() {
 
 const s = StyleSheet.create({
   body: { padding: 16, gap: 14, backgroundColor: C.bg, flexGrow: 1 },
-  h1: { fontSize: 26, lineHeight: 32, fontWeight: '800', color: C.ink },
+  h1: { fontSize: 28, lineHeight: 34, fontWeight: '900', color: C.ink, letterSpacing: -0.3 },
   sub: { fontSize: 14, lineHeight: 20, color: C.ink2 },
-  card: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 20, padding: 16, gap: 10 },
-  sectionTitle: { fontSize: 14, fontWeight: '800', color: C.priDark || '#059669', marginTop: 4 },
+  card: { backgroundColor: C.card, borderRadius: R.card, padding: 18, gap: 12, ...shadow },
+  sectionTitle: { fontSize: 13, fontWeight: '900', color: C.pri, marginTop: 4, letterSpacing: 0.6, textTransform: 'uppercase' },
   divider: { height: 1, backgroundColor: C.line, marginVertical: 8 },
   fieldLabel: { fontSize: 12, fontWeight: '700', color: C.ink, marginTop: 4 },
   dropdownRow: { flexDirection: 'row', alignItems: 'center' },
   scrollSelectRow: { gap: 6, paddingVertical: 2 },
-  selectChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderColor: C.line, backgroundColor: C.field },
+  selectChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: R.pill, borderWidth: 1, borderColor: C.line, backgroundColor: C.field },
   selectChipActive: { backgroundColor: C.pri, borderColor: C.pri },
   selectTxt: { fontSize: 12, color: C.ink2, fontWeight: '600' },
   selectTxtActive: { color: '#fff', fontWeight: '800' },
   sexRow: { flexDirection: 'row', gap: 8 },
-  sexChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: C.line },
+  sexChip: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: R.pill, borderWidth: 1, borderColor: C.line },
   sexChipActive: { backgroundColor: C.pri, borderColor: C.pri },
   sexTxt: { fontSize: 12, color: C.ink2, fontWeight: '600' },
-  sexTxtActive: { color: C.ink, fontWeight: '800' },
+  sexTxtActive: { color: '#fff', fontWeight: '800' },
 });

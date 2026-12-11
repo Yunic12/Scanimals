@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Found a pet? · Scanimals</title>
+<style>
+:root{--bg:#e7fff3;--card:#fff;--ink:#002117;--ink2:#3d4a42;--pri:#006948;--mint:#d1fae5;--red:#ef4444;--redbg:#fee2e2;--redink:#991b1b;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#04140e;--card:#0b2219;--ink:#e7fff3;--ink2:#a8cdbb;--pri:#4edea3;--mint:#0f3a2a;--redbg:#3b1416;--redink:#ffb3ad}}
+*{box-sizing:border-box;margin:0}body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;padding:20px;display:flex;justify-content:center}
+main{width:100%;max-width:440px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--card);border-radius:24px;padding:20px;box-shadow:0 6px 18px rgba(6,78,59,.12);display:flex;flex-direction:column;gap:12px}
+.lost{background:var(--redbg);color:var(--redink);border:2px solid var(--red);border-radius:16px;padding:12px;font-weight:800;text-align:center}
+.photo{width:120px;height:120px;border-radius:50%;object-fit:cover;border:4px solid #34d399}.hero{text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}.emo{font-size:72px;line-height:1}
+h1{font-size:28px;font-weight:900}.sub{color:var(--ink2);font-size:14px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.chip{background:var(--mint);color:var(--pri);padding:6px 12px;border-radius:999px;font-weight:800;font-size:12px}.chip.red{background:var(--redbg);color:var(--redink)}
+button,a.btn{min-height:52px;border-radius:999px;border:0;background:var(--pri);color:#fff;font:800 16px system-ui;display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer;padding:0 20px}
+[data-theme]{} @media(prefers-color-scheme:dark){button,a.btn{color:#002117}}
+button.alt{background:var(--card);color:var(--ink);border:1.5px solid var(--mint)}
+</style></head>
+<body><main id="app"><div class="card"><p class="sub">Looking up this tag…</p></div></main>
+<script>
+// 1) Hosting: put your Supabase values below (the anon key is meant to be public), then upload this one file to Netlify / Vercel / GitHub Pages.
+// 2) Preview without a backend: open finder.html?demo=1
+var SUPABASE_URL = "__SUPABASE_URL__";
+var SUPABASE_ANON_KEY = "__SUPABASE_ANON_KEY__";
+
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+var EMO={Dog:"🐕",Cat:"🐈"};
+
+function renderPet(p){
+  var emo=EMO[p.species]||"🐾", chips="";
+  if(p.vaccinated) chips+='<span class="chip">✓ Vaccinated</span>';
+  if(p.allergy && p.allergy!=="None") chips+='<span class="chip red">⚠ '+esc(p.allergy)+'</span>';
+  var h='';
+  if(p.lost) h+='<div class="lost">● '+esc(p.name).toUpperCase()+' IS REPORTED LOST</div>';
+  var pic=p.photo_path?'<img class="photo" alt="Photo of '+esc(p.name)+'" src="'+esc(SUPABASE_URL+'/storage/v1/object/public/pet-photos/'+p.photo_path)+'">':'<div class="emo">'+emo+'</div>';
+  h+='<div class="card"><div class="hero">'+pic+'<h1>You found '+esc(p.name)+'!</h1><p class="sub">'+esc(p.breed||p.species)+'</p></div>';
+  if(chips) h+='<div class="chips">'+chips+'</div>';
+  h+='<p class="sub" style="text-align:center">Thank you for helping. Owner: <b>'+esc(p.owner_first_name||"the owner")+'</b></p>';
+  if(p.phone) h+='<a class="btn" href="tel:'+esc(p.phone)+'">📞 Call owner</a>';
+  else h+='<p class="sub" style="text-align:center">The owner keeps their number private. Share your location instead.</p>';
+  h+='<button class="'+(p.phone?'alt':'')+'" id="loc">📍 Send my location</button></div>';
+  return h;
+}
+
+function wireLocation(p){
+  var b=document.getElementById("loc"); if(!b) return;
+  b.onclick=function(){
+    if(!navigator.geolocation){alert("Location is not available on this device.");return}
+    navigator.geolocation.getCurrentPosition(function(pos){
+      var link="https://maps.google.com/?q="+pos.coords.latitude+","+pos.coords.longitude;
+      var msg="Hi, I found "+p.name+"! I'm here: "+link;
+      if(p.phone) location.href="sms:"+p.phone+"?body="+encodeURIComponent(msg);
+      else if(navigator.share) navigator.share({text:msg}); else prompt("Copy this and send it to the owner:",msg);
+    },function(){alert("Allow location access so the owner can see where their pet is.")});
+  };
+}
+
+function show(html){document.getElementById("app").innerHTML=html}
+function notFound(){show('<div class="card"><h1>Tag not recognised</h1><p class="sub">We could not find a pet for this tag.</p></div>')}
+
+(function(){
+  var q=new URLSearchParams(location.search), chip=q.get("chip");
+  if(q.get("demo")){var d={name:"Biscuit",species:"Dog",breed:"Golden Retriever",allergy:"Chicken",lost:true,owner_first_name:"Sarah",phone:"+639170000000",vaccinated:true};show(renderPet(d));wireLocation(d);return}
+  if(!chip) return notFound();
+  fetch(SUPABASE_URL+"/rest/v1/rpc/get_public_pet",{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_ANON_KEY,Authorization:"Bearer "+SUPABASE_ANON_KEY},body:JSON.stringify({p_chip:chip})})
+    .then(function(r){return r.ok?r.json():[]}).then(function(rows){var p=rows&&rows[0];if(!p)return notFound();show(renderPet(p));wireLocation(p)}).catch(notFound);
+})();
+</script></body></html>

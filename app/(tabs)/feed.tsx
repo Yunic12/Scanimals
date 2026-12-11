@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, Dimensions, Pressable, ScrollView, Modal, TextInput } from 'react-native';
+import React, { useState, useRef, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { View, Text, StyleSheet, Dimensions, Pressable, ScrollView, Modal, TextInput, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { C } from '../../constants/theme';
+import { C, shadow } from '../../constants/theme';
 import { useApp } from '../../context/AppContext';
+import PetAvatar from '../../components/PetAvatar';
 
 const { height: SCREEN_H, width: SCREEN_W } = Dimensions.get('window');
 
@@ -13,6 +15,7 @@ interface PostItem {
   ownerName: string;
   caption: string;
   emoji: string;
+  photo?: string;
   likes: number;
   comments: string[];
   badge: string;
@@ -43,18 +46,46 @@ const INITIAL_POSTS: PostItem[] = [
   },
 ];
 
+const GRADS = ['#065f46', '#9a3412', '#3730a3', '#9d174d', '#0c4a6e', '#4d7c0f'];
+const tint = (id: string) => GRADS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % GRADS.length];
+
 export default function FeedScreen() {
   const ins = useSafeAreaInsets();
   const router = useRouter();
   const { owner, activePet } = useApp();
 
   const [posts, setPosts] = useState<PostItem[]>(INITIAL_POSTS);
+  const [filter, setFilter] = useState<'all' | 'mine'>('all');
+  const [loaded, setLoaded] = useState(false);
+  // Posts survive an app restart.
+  useEffect(() => {
+    AsyncStorage.getItem('scanimals_posts').then((x) => { if (x) setPosts(JSON.parse(x)); }).catch(() => {}).finally(() => setLoaded(true));
+  }, []);
+  useEffect(() => {
+    if (loaded) AsyncStorage.setItem('scanimals_posts', JSON.stringify(posts)).catch(() => {});
+  }, [posts, loaded]);
   const [likedMap, setLikedMap] = useState<{ [key: string]: boolean }>({});
   const [activeCommentsPost, setActiveCommentsPost] = useState<PostItem | null>(null);
   const [commentInput, setCommentInput] = useState('');
 
   const [showCreatePost, setShowCreatePost] = useState(false);
   const [newCaption, setNewCaption] = useState('');
+
+  const [h, setH] = useState(0);
+  const [burst, setBurst] = useState<string | null>(null);
+  const lastTap = useRef({ id: '', t: 0 });
+  // Double-tap a clip to like it.
+  const onMediaPress = (id: string) => {
+    const now = Date.now();
+    if (lastTap.current.id === id && now - lastTap.current.t < 300) {
+      setLikedMap((m) => ({ ...m, [id]: true }));
+      setBurst(id);
+      setTimeout(() => setBurst(null), 700);
+    }
+    lastTap.current = { id, t: now };
+  };
+
+  const shown = filter === 'mine' ? posts.filter((p) => p.ownerName === (owner?.name || 'Owner')) : posts;
 
   const toggleLike = (id: string) => {
     setLikedMap((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -78,6 +109,7 @@ export default function FeedScreen() {
       ownerName: owner?.name || 'Owner',
       caption: newCaption,
       emoji: activePet?.emo || '🐾',
+      photo: activePet?.photo,
       likes: 1,
       comments: [],
       badge: '🟢 Verified Clip',
@@ -88,55 +120,75 @@ export default function FeedScreen() {
   };
 
   return (
-    <View style={[s.container, { paddingTop: ins.top }]}>
-      <View style={s.topBar}>
-        <View>
-          <Text style={s.topSub}>Scanimals Clips</Text>
-          <Text style={s.topTitle}>TikTok Community Radar</Text>
+    <View style={s.container}>
+      <View style={[s.topBar, { top: ins.top + 10 }]}>
+        <View style={s.filters}>
+          {([['all', 'For you'], ['mine', 'My pets']] as const).map(([k, label]) => (
+            <Pressable key={k} onPress={() => setFilter(k)} hitSlop={8}>
+              <Text style={[s.topTitle, filter !== k && { opacity: 0.55 }]}>{label}</Text>
+              {filter === k && <View style={s.underline} />}
+            </Pressable>
+          ))}
         </View>
         <Pressable style={s.postBtn} onPress={() => setShowCreatePost(true)}>
-          <Text style={s.postBtnTxt}>📸 Post Mine</Text>
+          <Text style={s.postBtnTxt}>＋ Post</Text>
         </Pressable>
       </View>
 
-      <ScrollView pagingEnabled showsVerticalScrollIndicator={false}>
-        {posts.map((post) => {
-          const isLiked = likedMap[post.id];
-          const currentLikes = post.likes + (isLiked ? 1 : 0);
-
-          return (
-            <View key={post.id} style={[s.clipContainer, { height: SCREEN_H - 120 }]}>
-              <View style={s.mediaCard}>
-                <Text style={{ fontSize: 90 }}>{post.emoji}</Text>
-                
-                <View style={s.badgeBox}>
-                  <Text style={[s.badgeText, post.badgeRed && { color: C.redInk }]}>{post.badge}</Text>
-                </View>
+      <View style={{ flex: 1 }} onLayout={(e) => setH(e.nativeEvent.layout.height)}>
+        {h > 0 && (
+          <ScrollView pagingEnabled decelerationRate="fast" showsVerticalScrollIndicator={false}>
+            {shown.length === 0 && (
+              <View style={[s.clip, { height: h, backgroundColor: '#064e3b', padding: 32, gap: 12 }]}>
+                <Text style={{ fontSize: 72 }}>🎬</Text>
+                <Text style={s.emptyTitle}>No clips from your pets yet</Text>
+                <Text style={s.emptySub}>Share a moment and it will show up here.</Text>
+                <Pressable style={s.postBtn} onPress={() => setShowCreatePost(true)}><Text style={s.postBtnTxt}>＋ Post a clip</Text></Pressable>
               </View>
+            )}
+            {shown.map((post) => {
+              const isLiked = likedMap[post.id];
+              const currentLikes = post.likes + (isLiked ? 1 : 0);
+              return (
+                <Pressable key={post.id} onPress={() => onMediaPress(post.id)} style={[s.clip, { height: h, backgroundColor: tint(post.id) }]}>
+                  {post.photo ? <Image source={{ uri: post.photo }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Text style={s.bigEmoji}>{post.emoji}</Text>}
+                  {burst === post.id && <Text style={s.burst}>❤️</Text>}
+                  <View style={s.scrimA} pointerEvents="none" />
+                  <View style={s.scrimB} pointerEvents="none" />
 
-              <View style={s.floatingActions}>
-                <Pressable style={s.actionBtn} onPress={() => toggleLike(post.id)}>
-                  <Text style={{ fontSize: 26 }}>{isLiked ? '❤️' : '🤍'}</Text>
-                  <Text style={s.actionTxt}>{currentLikes}</Text>
-                </Pressable>
-                <Pressable style={s.actionBtn} onPress={() => setActiveCommentsPost(post)}>
-                  <Text style={{ fontSize: 26 }}>💬</Text>
-                  <Text style={s.actionTxt}>{post.comments.length}</Text>
-                </Pressable>
-                <Pressable style={s.actionBtn} onPress={() => router.push('/finder-view')}>
-                  <Text style={{ fontSize: 26 }}>🪪</Text>
-                  <Text style={s.actionTxt}>Scan Tag</Text>
-                </Pressable>
-              </View>
+                  <View style={[s.badgeBox, { top: ins.top + 64 }]}>
+                    <Text style={[s.badgeText, post.badgeRed && { color: C.redInk }]}>{post.badge}</Text>
+                  </View>
 
-              <View style={s.captionOverlay}>
-                <Text style={s.authorTxt}>@{post.petName} ({post.ownerName})</Text>
-                <Text style={s.captionTxt}>{post.caption}</Text>
-              </View>
-            </View>
-          );
-        })}
-      </ScrollView>
+                  <View style={s.floatingActions}>
+                    <Pressable style={s.actionBtn} onPress={() => toggleLike(post.id)} hitSlop={6}>
+                      <View style={s.actionCircle}><Text style={{ fontSize: 26 }}>{isLiked ? '❤️' : '🤍'}</Text></View>
+                      <Text style={s.actionTxt}>{currentLikes}</Text>
+                    </Pressable>
+                    <Pressable style={s.actionBtn} onPress={() => setActiveCommentsPost(post)} hitSlop={6}>
+                      <View style={s.actionCircle}><Text style={{ fontSize: 26 }}>💬</Text></View>
+                      <Text style={s.actionTxt}>{post.comments.length}</Text>
+                    </Pressable>
+                    <Pressable style={s.actionBtn} onPress={() => router.push('/finder-view')} hitSlop={6}>
+                      <View style={s.actionCircle}><Text style={{ fontSize: 26 }}>🪪</Text></View>
+                      <Text style={s.actionTxt}>Scan tag</Text>
+                    </Pressable>
+                  </View>
+
+                  <View style={s.captionOverlay} pointerEvents="none">
+                    <View style={s.authorRow}>
+                      <PetAvatar emo={post.emoji} photo={post.photo} size={36} />
+                      <Text style={s.authorTxt}>@{post.petName}</Text>
+                      <Text style={s.ownerTxt}>· {post.ownerName}</Text>
+                    </View>
+                    <Text style={s.captionTxt}>{post.caption}</Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
+      </View>
 
       <Modal visible={!!activeCommentsPost} animationType="slide" transparent>
         <View style={s.drawerOverlay}>
@@ -197,21 +249,31 @@ export default function FeedScreen() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
-  topBar: { position: 'absolute', top: 12, left: 16, right: 16, zIndex: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  topSub: { color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: '600' },
-  topTitle: { color: '#fff', fontSize: 18, fontWeight: '800' },
-  postBtn: { backgroundColor: C.pri, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14 },
-  postBtnTxt: { color: C.ink, fontWeight: '700', fontSize: 12 },
-  clipContainer: { width: SCREEN_W, justifyContent: 'center', alignItems: 'center', padding: 16, position: 'relative' },
-  mediaCard: { width: '100%', height: '100%', backgroundColor: '#1a1a1a', borderRadius: 28, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#333', overflow: 'hidden' },
-  badgeBox: { position: 'absolute', top: 20, left: 20, backgroundColor: 'rgba(255,255,255,0.9)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10 },
-  badgeText: { fontSize: 12, fontWeight: '700', color: C.ink },
-  floatingActions: { position: 'absolute', right: 28, bottom: 90, alignItems: 'center', gap: 16 },
+  topBar: { position: 'absolute', left: 16, right: 16, zIndex: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  filters: { flexDirection: 'row', gap: 20 },
+  underline: { height: 3, borderRadius: 2, backgroundColor: '#fff', marginTop: 3 },
+  emptyTitle: { color: '#fff', fontSize: 20, fontWeight: '900', textAlign: 'center' },
+  emptySub: { color: 'rgba(255,255,255,0.8)', fontSize: 14, textAlign: 'center' },
+  topTitle: { color: '#fff', fontSize: 20, fontWeight: '900', textShadowColor: 'rgba(0,0,0,0.4)', textShadowRadius: 6 },
+  postBtn: { backgroundColor: '#fff', paddingHorizontal: 16, minHeight: 40, justifyContent: 'center', borderRadius: 999, ...shadow },
+  postBtnTxt: { color: C.pri, fontWeight: '900', fontSize: 13 },
+  clip: { width: SCREEN_W, justifyContent: 'center', alignItems: 'center' },
+  bigEmoji: { fontSize: 150 },
+  burst: { position: 'absolute', fontSize: 110 },
+  scrimA: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 260, backgroundColor: 'rgba(0,0,0,0.22)' },
+  scrimB: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 140, backgroundColor: 'rgba(0,0,0,0.25)' },
+  badgeBox: { position: 'absolute', left: 16, backgroundColor: 'rgba(255,255,255,0.92)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
+  badgeText: { fontSize: 12, fontWeight: '800', color: C.ink },
+  floatingActions: { position: 'absolute', right: 12, bottom: 36, alignItems: 'center', gap: 18 },
   actionBtn: { alignItems: 'center', gap: 4 },
-  actionTxt: { color: '#fff', fontSize: 12, fontWeight: '700' },
-  captionOverlay: { position: 'absolute', left: 28, bottom: 36, right: 90, gap: 6 },
-  authorTxt: { color: '#fff', fontSize: 15, fontWeight: '800' },
-  captionTxt: { color: 'rgba(255,255,255,0.9)', fontSize: 13, lineHeight: 18 },
+  actionCircle: { width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
+  actionTxt: { color: '#fff', fontSize: 12, fontWeight: '800' },
+  captionOverlay: { position: 'absolute', left: 16, bottom: 36, right: 88, gap: 8 },
+  authorRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#fff', borderWidth: 2, borderColor: '#34d399', alignItems: 'center', justifyContent: 'center' },
+  authorTxt: { color: '#fff', fontSize: 16, fontWeight: '900' },
+  ownerTxt: { color: 'rgba(255,255,255,0.75)', fontSize: 12 },
+  captionTxt: { color: '#fff', fontSize: 14, lineHeight: 20 },
   drawerOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
   drawerCard: { backgroundColor: C.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, gap: 12 },
   drawerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

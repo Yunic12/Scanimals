@@ -5,6 +5,13 @@ import { AppProvider, useApp } from '../context/AppContext';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { C } from '../constants/theme';
 import StateInspector from '../components/StateInspector'; // 👈 Import state inspector
+import { initNotifications } from '../utils/reminders';
+import ErrorBoundary from '../components/ErrorBoundary';
+
+initNotifications();
+
+// Developer tool: flip to true to show the live state inspector.
+const SHOW_INSPECTOR = false;
 
 function RootNav() {
   const { loading, isAuthenticated } = useApp();
@@ -26,6 +33,7 @@ function RootNav() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="finder-view" />
           <Stack.Screen name="showcase" />
+          <Stack.Screen name="pet-profile" />
         </>
       )}
     </Stack>
@@ -36,8 +44,10 @@ export default function RootLayout() {
   return (
     <AppProvider>
       <StatusBar style="dark" />
-      <RootNav />
-      <StateInspector /> {/* 👈 Renders live state inspector globally */}
+      <ErrorBoundary>
+        <RootNav />
+      </ErrorBoundary>
+      {SHOW_INSPECTOR && <StateInspector />}
     </AppProvider>
   );
 }

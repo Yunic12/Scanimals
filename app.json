@@ -20,6 +20,10 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#e7fff3"
       }
-    }
+    },
+    "scheme": "scanimals",
+    "plugins": [
+      "@react-native-community/datetimepicker"
+    ]
   }
 }
